@@ -1,12 +1,19 @@
 plugins { id 'com.android.application' }
+def lp = new Properties()
+def lpf = rootProject.file('local.properties')
+if (lpf.exists()) lpf.withInputStream { lp.load(it) }
+
 android {
+  buildFeatures { buildConfig true }
   namespace 'com.downplus.app'
   compileSdk 34
   defaultConfig {
     applicationId 'com.downplus.app'
     minSdk 24; targetSdk 34
-    versionCode 2; versionName '2.0'
+    versionCode 3; versionName '2.0'
     flavorDimensions 'edition'
+    buildConfigField 'String', 'SUPABASE_URL', '"' + lp.getProperty('supabase.url', '') + '"'
+    buildConfigField 'String', 'SUPABASE_KEY', '"' + lp.getProperty('supabase.key', '') + '"'
     ndk { abiFilters 'arm64-v8a' }
   }
   productFlavors {
@@ -34,3 +41,18 @@ tasks.register('genSource', Zip) {
 }
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/srcassets'))
 preBuild.dependsOn 'genSource'
+
+// The font is stored as text (app/fonts/Cairo.ttf.b64) so the repo needs no binary.
+// Decode it into the build's assets, only when assets/Cairo.ttf itself is absent.
+tasks.register('decodeFont') {
+  def src = file('fonts/Cairo.ttf.b64')
+  def outDir = layout.buildDirectory.dir('generated/fontassets')
+  inputs.file(src); outputs.dir(outDir)
+  doLast {
+    def out = outDir.get().asFile; out.mkdirs()
+    if (!file('src/main/assets/Cairo.ttf').exists())
+      new File(out, 'Cairo.ttf').bytes = Base64.mimeDecoder.decode(src.text)
+  }
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/fontassets'))
+preBuild.dependsOn 'decodeFont'
