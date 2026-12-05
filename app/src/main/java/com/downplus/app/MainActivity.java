@@ -21,7 +21,7 @@ public class MainActivity extends Activity {
   static final int NAVY = 0xFF0F172A, TEAL = 0xFF14B8A6, CARD = 0xFF1E293B, MUTED = 0xFF94A3B8;
   EditText input; Button btn; ProgressBar bar; TextView status, openBtn;
   Typeface font; Handler ui = new Handler(Looper.getMainLooper());
-  Uri savedUri; String savedMime; volatile boolean busy = false;
+  String currentUrl = ""; Uri savedUri; String savedMime; volatile boolean busy = false;
 
   int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
@@ -78,10 +78,26 @@ public class MainActivity extends Activity {
 
     TextView note = tv("للتحميل من الروابط اللي بتسمح بالتحميل. مش بيفك المحتوى المحمي (DRM). حمّل بس اللي ليك حق فيه.", 11, MUTED, false);
     note.setGravity(Gravity.CENTER); root.addView(note, lp(0, 28, 0, 0));
+    LinearLayout links = new LinearLayout(this); links.setGravity(Gravity.CENTER); links.setPadding(0, dp(18), 0, 0);
+    String[] names = {"حسابي", "السجل", "المفضلة"};
+    for (int k = 0; k < 3; k++) {
+      final int kk = k; TextView l = tv(names[k], 14, TEAL, true); l.setPadding(dp(14), dp(6), dp(14), dp(6));
+      l.setOnClickListener(v -> { if (kk == 0) AccountUi.account(this, font, () -> { }); else AccountUi.list(this, font, kk == 1, input, () -> { }); });
+      links.addView(l);
+    }
+    root.addView(links);
     TextView about = tv("حول التطبيق والترخيص (GPLv3)", 12, TEAL, false); about.setGravity(Gravity.CENTER);
     about.setPadding(0, dp(14), 0, 0); about.setOnClickListener(v -> showAbout());
     root.addView(about);
     setContentView(root);
+    Session.init(getApplicationContext());
+    Sync.flushAsync(getApplicationContext());
+    try {
+      android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+      cm.registerDefaultNetworkCallback(new android.net.ConnectivityManager.NetworkCallback() {
+        @Override public void onAvailable(android.net.Network n) { Sync.flushAsync(getApplicationContext()); }
+      });
+    } catch (Throwable t) { }
 
     Intent i = getIntent();
     if (Intent.ACTION_SEND.equals(i.getAction()) && i.getStringExtra(Intent.EXTRA_TEXT) != null) {
@@ -104,6 +120,7 @@ public class MainActivity extends Activity {
     if (busy) return;
     String url = input.getText().toString().trim();
     if (!url.matches("(?i)^https?://\\S+$")) { msg("اكتب رابط صحيح يبدأ بـ http أو https", true); return; }
+    currentUrl = url;
     busy = true; btn.setEnabled(false); openBtn.setVisibility(View.GONE); bar.setProgress(0); bar.setVisibility(View.VISIBLE);
     msg("جاري الفحص…", false);
     new Thread(() -> {
@@ -184,6 +201,7 @@ public class MainActivity extends Activity {
       public void done(final long size) {
         ContentValues fin = new ContentValues(); fin.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(out, fin, null, null);
         savedUri = out; savedMime = mime; final String fn = name;
+        try { LocalDb.get(getApplicationContext()).addDownload(fn.contains(".") ? fn.substring(0, fn.lastIndexOf('.')) : fn, currentUrl, size); Sync.flushAsync(getApplicationContext()); } catch (Throwable t) { }
         ui.post(() -> { bar.setProgress(1000); status.setTextColor(TEAL);
           status.setText("اتحمّل ✓  " + fn + " (" + mb(size) + ")\nفي: Download/DownPlus"); openBtn.setVisibility(View.VISIBLE); });
       }
@@ -199,7 +217,8 @@ public class MainActivity extends Activity {
     try { startActivity(i); } catch (Exception e) { msg("مفيش تطبيق يفتح الملف ده", true); }
   }
 
-  static final String SOURCE_URL = "https://github.com/yausername/youtubedl-android";
+  static final String SOURCE_URL = "https://github.com/ruwasi/downplus";
+  static final String UPSTREAM_YTDLA = "https://github.com/yausername/youtubedl-android";
 
   String readAsset(String n) {
     try (InputStream in = getAssets().open(n); ByteArrayOutputStream bo = new ByteArrayOutputStream()) {
@@ -209,8 +228,8 @@ public class MainActivity extends Activity {
 
   void showAbout() {
     String t = "DownPlus 2.0\n\nDownPlus is free software under the GNU General Public License v3 (or later). You may copy, change and share it under the same terms. It comes with NO WARRANTY.\n\n"
-      + "Complete source code of this app is inside the app: tap \"Save source code\" to export source.zip to Download/DownPlus.\n\n"
-      + "Edition: " + Edition.NAME + "\n" + Edition.NOTICE + "\nBundled components:\n- youtubedl-android (GPLv3): " + SOURCE_URL + "\n- yt-dlp (Unlicense, public domain): https://github.com/yt-dlp/yt-dlp\n- Python (PSF licence)\n- Cairo font (SIL OFL 1.1)\n\n"
+      + "Source code: " + SOURCE_URL + "\n\nThe complete source is also inside the app: tap \"Save source code\" to export source.zip to Download/DownPlus.\n\n"
+      + "Edition: " + Edition.NAME + "\n" + Edition.NOTICE + "\nBundled components:\n- youtubedl-android (GPLv3): " + UPSTREAM_YTDLA + "\n- yt-dlp (Unlicense, public domain): https://github.com/yt-dlp/yt-dlp\n- Python (PSF licence)\n- Cairo font (SIL OFL 1.1)\n\n"
       + "Use only for content you are allowed to download. No DRM circumvention.\n\n----- GPLv3 -----\n" + readAsset("LICENSE.txt");
     TextView v = new TextView(this); v.setText(t); v.setTextSize(11); v.setTextColor(Color.WHITE); v.setPadding(dp(18), dp(12), dp(18), dp(12)); v.setTextIsSelectable(true);
     ScrollView sv = new ScrollView(this); sv.addView(v); sv.setBackgroundColor(NAVY);
@@ -232,4 +251,4 @@ public class MainActivity extends Activity {
       } catch (Exception e) { msg("فشل حفظ الكود: " + e.getMessage(), true); }
     }).start();
   }
-                              }
+}
